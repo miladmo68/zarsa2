@@ -1,10 +1,10 @@
-import { Resend } from "resend";
+import nodemailer from "nodemailer";
 import formidable from "formidable";
 import fs from "fs";
 
-const TO = process.env.CONTACT_TO || "ZARSAGOLD@GMAIL.COM";
-const FROM = process.env.CONTACT_FROM || "Zarsa Form <onboarding@resend.dev>";
-const BCC = process.env.CONTACT_BCC || "";
+const TO = process.env.TO_EMAIL || "miladmo68@gmail.com";
+const FROM = process.env.SMTP_USER || "";
+const REPLY_TO = process.env.REPLY_TO_EMAIL || "";
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
@@ -12,11 +12,27 @@ export default async function handler(req, res) {
     return;
   }
 
-  const resend = new Resend(process.env.RESEND_API_KEY);
+  if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
+    console.error("SMTP is not configured");
+    res.status(500).json({ message: "Email service is not configured." });
+    return;
+  }
+
+  const port = Number(process.env.SMTP_PORT || 465);
+  const transporter = nodemailer.createTransport({
+    host: process.env.SMTP_HOST,
+    port,
+    secure: port === 465,
+    auth: {
+      user: process.env.SMTP_USER,
+      pass: process.env.SMTP_PASS,
+    },
+  });
+
   const form = formidable({
     multiples: false,
     maxFileSize: 10 * 1024 * 1024,
-    allowEmptyFiles: true, // an empty file input must not break the request
+    allowEmptyFiles: true,
     minFileSize: 0,
   });
 
@@ -37,11 +53,6 @@ export default async function handler(req, res) {
 
     if (!name || !email || !message) {
       res.status(400).json({ message: "Name, email and message are required." });
-      return;
-    }
-    if (!process.env.RESEND_API_KEY) {
-      console.error("RESEND_API_KEY is not set");
-      res.status(500).json({ message: "Email service is not configured." });
       return;
     }
 
@@ -75,26 +86,19 @@ export default async function handler(req, res) {
       </div>
     `;
 
-    const { error } = await resend.emails.send({
+    await transporter.sendMail({
       from: FROM,
-      to: [TO],
-      reply_to: email || undefined,
+      to: TO,
+      replyTo: email || REPLY_TO || undefined,
       subject: `Zarsa Gold — New Inquiry from ${name || "Website"}`,
       html,
-      bcc: BCC ? [BCC] : undefined,
       attachments,
     });
-
-    if (error) {
-      console.error(error);
-      res.status(500).json({ message: "Email send failed", error });
-      return;
-    }
 
     res.status(200).json({ message: "Thanks! Your message has been sent." });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ message: "Server error", error: String(err) });
+    res.status(500).json({ message: "Email send failed" });
   }
 }
 
