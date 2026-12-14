@@ -82,7 +82,6 @@ export default async function handler(req, res) {
           /\n/g,
           "<br/>"
         )}</p>
-        <p style="color:#666;">Sent from Zarsa Gold website on Vercel.</p>
       </div>
     `;
 
